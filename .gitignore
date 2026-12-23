@@ -1,0 +1,9 @@
+# Local virtual environment (recreated via requirements.txt)
+.ng-tracker/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+
+# macOS metadata
+.DS_Store
