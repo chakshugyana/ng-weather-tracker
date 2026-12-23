@@ -1,0 +1,45 @@
+name: Daily NOAA Weather Outlook Fetch
+
+on:
+  schedule:
+    # NOAA CPC publishes daily between 3:00–4:00 PM US Eastern Time.
+    # Runs at 4:17 PM ET, with a safe idempotent retry at 5:17 PM ET if NOAA posts late.
+    - cron: "17 16 * * *"
+      timezone: "America/New_York"
+    - cron: "17 17 * * *"
+      timezone: "America/New_York"
+  workflow_dispatch: # Enables a manual "Run workflow" button in the GitHub Actions tab
+
+permissions:
+  contents: write # Allows the workflow to commit and push newly archived maps
+
+jobs:
+  fetch-and-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch NOAA CPC outlooks
+        run: python fetch_noaa_maps.py
+
+      - name: Commit and push new outlooks
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ index.html
+          if git diff --staged --quiet; then
+            echo "No new outlooks to commit."
+            exit 0
+          fi
+          git commit -m "Archive NOAA outlooks ($(date -u +'%Y-%m-%d'))"
+          git push
