@@ -1,104 +1,153 @@
-# NOAA US Weather Outlook Tracker (NG Analysis)
+# US Natural Gas Market Intelligence Hub
 
-Automated archiver for daily **NOAA Climate Prediction Center (CPC)** U.S. temperature outlooks used in Natural Gas (NG) demand and weather-trend analysis.
+An automated, zero-backend static web dashboard hosted on **GitHub Pages** that aggregates **NOAA weather outlooks**, **EIA weekly natural gas storage**, **EIA release schedules & consensus forecasts**, **Henry Hub spot prices**, and **EIA STEO supply/demand fundamentals** for collective energy market analysis.
 
-Each run fetches the latest **6–10 Day** and **8–14 Day** temperature outlook maps, archives the raw `.gif` files by year and month, and generates static HTML pages with side-by-side map tables and clickable date jump-links.
+---
+
+## What It Tracks
+
+### 1. Main Hub (`index.html`)
+* **Market Snapshot:** Latest Henry Hub spot price ($/MMBtu), US dry gas production, total demand + exports, and LNG exports (Bcf/d).
+* **EIA Storage Release Calendar:** Live upcoming release date and time in both **IST** and **ET** (with automatic holiday-shift notices), consensus **Forecast**, **Previous**, and an intentionally blank **Actual** cell that populates right after release—followed by the **last 4 completed weeks** and a 4-week look-ahead with EIA holiday exceptions.
+* **NOAA Outlook Index:** Daily release window (ET/IST) and links to every archived monthly weather report.
+
+### 2. EIA Weekly Storage Dashboard (`storage/index.html`)
+* **KPI Cards:** Lower 48 working gas (Bcf), weekly net injection/withdrawal vs. 5-year average flow, Year-over-Year variance, and vs. 5-Year Average surplus/deficit.
+* **Interactive Charts (Chart.js):**
+  * **5-Year Seasonal Storage Band:** Current year vs. prior year, 5-year average, and 5-year min–max band.
+  * **Weekly Net Flows (52 Weeks):** Color-coded injections (green) and withdrawals (red) overlaid with the 5-year average weekly flow.
+* **Regional Breakdown & 52-Week History:** East, Midwest, Mountain, Pacific, and South Central (split into Salt & Nonsalt caverns), plus an agent-ready `NG Storage Remarks` column.
+
+### 3. Prices & Supply/Demand Fundamentals (`market/index.html`)
+* **Henry Hub Daily Spot Price:** 2-year daily price curve (`RNGWHHD`) with a 30-day moving average.
+* **US Supply vs. Total Demand Balance (EIA STEO):** Historical monthly data seamlessly transitioning into dashed 12–24 month EIA forecast lines.
+* **Demand Breakdown:** Stacked monthly bars for Electric Power, Industrial, Residential, Commercial, and LNG Exports.
+* **Top Producing Basins:** Marketed production trends across Appalachia, Permian, Haynesville, Eagle Ford, and Bakken.
+* **Monthly Balance Table:** Recent history + 6-month STEO forecast with implied balance and `NG Market Remarks`.
+
+### 4. NOAA Monthly Temperature Archives (`data/YYYY/MM/index.html`)
+* Daily side-by-side **6–10 Day** and **8–14 Day** US temperature probability outlook maps from NOAA CPC.
+* Sticky date-jump navigation pills, automatic **EST/EDT, IST, and UTC** timestamps, and a blank `NG Forecast Remarks` column.
+
+---
+
+## Architecture
+
+The project uses a decoupled **3-layer pipeline** powered by Python's standard library + `requests` (no database or web server required):
+
+1. **Data Fetchers (`fetch_*.py`, `backfill_month.py`):** Pull external APIs/feeds and save raw JSON + GIFs strictly under `data/`. All fetchers are idempotent and skip writes when nothing changed.
+2. **Analysis Layer *(Roadmap)*:** Every dataset (`metadata.json`, `storage.json`, `fundamentals.json`) reserves an editable `ng_remarks` field so a future NG trend analysis agent can read `data/`, compute weather + fundamental signals, and write insights back without touching HTML.
+3. **Static Site Builder (`build_site.py`, `build_market.py`):** Reads local JSON under `data/` and renders all HTML pages (`index.html`, `storage/index.html`, `market/index.html`, and monthly NOAA archives).
+
+### Directory Structure
+
+```text
+ng-weather-tracker/
+├── .github/workflows/
+│   └── daily_noaa_fetch.yml    # Automated fast EIA + daily full sync & GitHub Pages deploy
+├── fetch_noaa_maps.py          # Daily NOAA CPC 6–10 & 8–14 day outlook fetcher
+├── backfill_month.py           # Interactive script to backfill missing NOAA maps for any month
+├── fetch_eia_storage.py        # Hybrid EIA storage fetcher (API v2 6-yr history + fast wngsr.json)
+├── fetch_eia_schedule.py       # EIA release calendar, holiday overrides & consensus forecast fetcher
+├── fetch_eia_prices.py         # EIA API v2 daily Henry Hub spot price fetcher (3-yr history)
+├── fetch_eia_fundamentals.py   # EIA API v2 STEO monthly supply, demand, LNG & basin fetcher
+├── build_market.py             # Renders market/index.html (prices & fundamentals charts)
+├── build_site.py               # Master renderer: rebuilds NOAA pages, storage, market & root hub
+├── index.html                  # Generated root hub
+├── storage/index.html          # Generated EIA storage dashboard
+├── market/index.html           # Generated Henry Hub & STEO fundamentals dashboard
+├── data/
+│   ├── YYYY/MM/                # Archived NOAA GIFs, metadata.json & monthly index.html
+│   └── eia/
+│       ├── storage.json        # 6+ years of weekly Lower 48 & regional storage
+│       ├── schedule.json       # Live Next Release, holiday overrides & saved consensus forecasts
+│       ├── prices.json         # Daily Henry Hub spot prices
+│       └── fundamentals.json   # Monthly EIA STEO supply/demand history + forecasts
+├── requirements.txt            # Only `requests` (all timezone/HTML/JSON logic uses stdlib)
+└── .env                        # Local EIA_API_KEY secret (git-ignored; never committed)
+```
 
 ---
 
 ## Data Sources
 
-NOAA CPC publishes updated outlooks daily between **3:00 PM and 4:00 PM US Eastern Time** (approx. 1:30–2:30 AM IST in winter / 12:30–1:30 AM IST in summer) at fixed URLs:
-
-| Outlook Window | Source URL |
-|---|---|
-| **6–10 Day Temp** | `https://www.cpc.ncep.noaa.gov/products/predictions/610day/610temp.new.gif` |
-| **8–14 Day Temp** | `https://www.cpc.ncep.noaa.gov/products/predictions/814day/814temp.new.gif` |
-
----
-
-## Folder Structure
-
-```text
-ng-weather-tracker/
-├── .venv/                           # Local virtual environment (git-ignored)
-├── .gitignore                       # Excludes .venv, Python caches, and OS files
-├── requirements.txt                 # Direct Python dependencies (committed)
-├── README.md                        # Project documentation (this file)
-├── fetch_noaa_maps.py               # Main downloader and static HTML generator
-├── index.html                       # Auto-generated root menu linking all months
-└── data/                            # Archived maps and monthly HTML reports
-    └── 2026/                        # Year directory (YYYY)
-        └── 12/                      # Month directory (MM, zero-padded 01–12)
-            ├── index.html           # Monthly HTML table with clickable date pills
-            ├── metadata.json        # Source-of-truth log of captured dates
-            └── images/              # Raw NOAA GIFs referenced by index.html
-                ├── 2026-12-23_610temp.gif
-                └── 2026-12-23_814temp.gif
-```
-
-### Why Each File Exists
-
-* **`requirements.txt`**: Declares `requests` so any local machine or GitHub Actions runner reproduces the exact environment via `pip install -r requirements.txt`.
-* **`data/YYYY/MM/metadata.json`**: Stores a structured record of every captured date, its NOAA `Last-Modified` timestamp, and relative image paths. Keeping structured state in JSON means the script **regenerates `index.html` cleanly from scratch** on each update instead of fragilely searching and injecting rows into raw HTML.
-* **`data/YYYY/MM/images/`**: Keeps binary `.gif` assets isolated from the HTML and JSON files so each month folder stays clean and easy to inspect.
-* **`data/YYYY/MM/index.html`**: The monthly view. Contains a sticky top bar of date links (`href="#YYYY-MM-DD"`) that jump directly to and highlight the corresponding table row (`<tr id="YYYY-MM-DD">`), with the 6–10 Day and 8–14 Day maps displayed side by side.
-* **`index.html` (root)**: Automatically scans `data/*/*/index.html` and builds a reverse-chronological menu of all archived months. Because all links use relative paths, the archive works both by double-clicking locally and when served via GitHub Pages.
+| Dataset | Source | Update Frequency |
+|---|---|---|
+| 6–10 & 8–14 Day US Temp Outlooks | [NOAA Climate Prediction Center](https://www.cpc.ncep.noaa.gov/) | Daily (3:00–4:00 PM ET) |
+| Weekly NG Storage (Instant Release) | EIA Information Release (`ir.eia.gov/ngs/wngsr.json`) | Weekly (Thu 10:30 AM ET; holiday-adjusted Wed/Fri/Mon) |
+| Weekly NG Storage (6-Yr History & Revisions) | [EIA Open Data API v2](https://www.eia.gov/opendata/) (`natural-gas/stor/wkly`) | Weekly (synced daily) |
+| Release Schedule & Holiday Overrides | `ir.eia.gov/ngs/ngs.html`, `wngsr.csv`, `schedule.html` | Checked daily |
+| Weekly Consensus Storage Forecast | Forex Factory Public Calendar JSON (`nfs.faireconomy.media`) | Checked weekly (persisted in `schedule.json`) |
+| Henry Hub Spot Price (`RNGWHHD`) | EIA Open Data API v2 (`natural-gas/pri/fut`) | Daily series, published Wednesdays |
+| Supply, Demand, LNG & Basin Output | EIA Open Data API v2 (`steo`) | Monthly (~2nd Tuesday) |
 
 ---
 
-## Local Setup & Usage
+## Local Setup
 
-### 1. Create and activate the virtual environment
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
+### 1. Prerequisites
+* Python 3.11+ (uses built-in `zoneinfo` for automatic EST/EDT ↔ IST conversion)
+* A free **EIA Open Data API v2 key** from [eia.gov/opendata/register.php](https://www.eia.gov/opendata/register.php)
 
-### 2. Install dependencies
+### 2. Install & Configure
 ```bash
+python3 -m venv .ng-tracker
+source .ng-tracker/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. Run the archiver
-```bash
-python fetch_noaa_maps.py
+Create a `.env` file in the project root (ignored by Git):
+```text
+EIA_API_KEY=your_eia_api_v2_key_here
 ```
 
-### 4. View the archive
-Open `index.html` (or any `data/YYYY/MM/index.html`) directly in your browser. Click any date pill at the top to jump to that day's row, or click any map image to open the full-resolution GIF in a new tab.
+### 3. Common Commands
+
+```bash
+# Run full data sync locally
+python fetch_noaa_maps.py
+python fetch_eia_storage.py
+python fetch_eia_schedule.py
+python fetch_eia_prices.py
+python fetch_eia_fundamentals.py
+
+# Fast EIA storage-only refresh right at release time (no API key required)
+python fetch_eia_storage.py --fast
+
+# Manually set or override a weekly consensus forecast (Bcf)
+python fetch_eia_schedule.py --set-forecast 2026-12-18 -100
+
+# Interactively backfill missing NOAA maps for any month (YYYY-MM)
+python backfill_month.py
+
+# Rebuild all HTML pages from local JSON (no network calls)
+python build_site.py
+```
 
 ---
 
-## Code Walkthrough (`fetch_noaa_maps.py`)
+## Automation & Deployment (GitHub Actions + Pages)
 
-The script is organized into four small, single-purpose functions and a configuration block at the top.
+The workflow in `.github/workflows/daily_noaa_fetch.yml` runs on an `America/New_York` timezone schedule (automatically tracking US Daylight Saving Time) and deploys `_site/` (`index.html`, `data/`, `storage/`, `market/`) to GitHub Pages only when data changes:
 
-### Configuration Block
-* `DATA_DIR` / `ROOT_INDEX`: `pathlib.Path` objects defining where data and the root index live.
-* `NEWEST_FIRST`: Controls row order inside each monthly table (`True` places the latest forecast at the top; set to `False` for day 1 through day 31).
-* `MAPS`: Dictionary mapping short keys (`610temp`, `814temp`) to NOAA's fixed image URLs. Adding precipitation maps later only requires adding entries here and a matching column in the HTML template.
-* `HEADERS`: Sends a polite, descriptive `User-Agent` header on HTTP requests.
+| Schedule (US Eastern) | IST Equivalent (Winter / Summer) | Mode | Action |
+|---|---|---|---|
+| **Thu 10:31 AM** | 9:01 PM / 8:01 PM | `fast-eia` | Instant `wngsr.json` storage pull + schedule + site rebuild |
+| **Wed, Fri 10:31 AM** | 9:01 PM / 8:01 PM | `fast-eia` | Holiday-shifted 10:30 AM ET storage releases |
+| **Mon, Wed, Fri 12:02 PM** | 10:32 PM / 9:32 PM | `fast-eia` | Holiday-shifted noon ET storage releases |
+| **Daily 4:17 PM & 5:17 PM** | 2:47 AM & 3:47 AM / 1:47 AM & 2:47 AM *(next day)* | `full` | Full sync: NOAA maps + EIA API v2 storage, prices, STEO & schedule |
 
-### 1. `fetch_map(url)`
-* Issues an HTTP `GET` request via `requests.get(..., timeout=30)` and calls `resp.raise_for_status()` so network or HTTP errors fail loudly rather than writing corrupt files.
-* Reads NOAA's `Last-Modified` HTTP response header and parses it into a UTC `datetime` using `email.utils.parsedate_to_datetime`.
-* **Why `Last-Modified` matters:** Instead of stamping the map with your local system clock (which in IST is already the next calendar date after NOAA's 3–4 PM ET release), it uses NOAA's official publication timestamp.
+### Repository Settings Required
+1. **GitHub Secret:** Add `EIA_API_KEY` under **Settings → Secrets and variables → Actions → Repository secrets**.
+2. **GitHub Pages:** Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
+3. **Manual Runs:** Trigger on demand anytime via **Actions → US NG Market Hub Sync & Deploy → Run workflow** (choose `fast-eia` or `full`).
 
-### 2. `main()` (Orchestration & Deduplication)
-1. Downloads both maps into memory first and tracks the latest `Last-Modified` timestamp across the pair.
-2. Derives `year` (`YYYY`), `month` (`MM`), and `date_str` (`YYYY-MM-DD`) from that timestamp and creates `data/YYYY/MM/images/` if it does not yet exist (`mkdir(parents=True, exist_ok=True)`).
-3. Loads existing entries from `data/YYYY/MM/metadata.json`.
-4. **Idempotency check:** If `date_str` is already present in `metadata.json`, the script exits immediately without overwriting images or duplicating rows. This makes it safe to run manually multiple times a day or schedule with retries.
-5. Writes both `.gif` files to `images/`, updates `metadata.json`, regenerates the monthly `index.html`, and refreshes the root `index.html`.
+---
 
-### 3. `render_month_html(year, month, records)`
-* Sorts all logged dates in `records` according to `NEWEST_FIRST`.
-* Builds two synchronized HTML sections:
-  * **Sticky navigation bar (`<nav class="date-nav">`)**: Generates an `<a href="#2026-12-23">` pill for every recorded date.
-  * **Forecast table (`<tbody>`)**: Generates one `<tr id="2026-12-23">` row per date with three cells—Date/Metadata, 6–10 Day map, and 8–14 Day map.
-* Uses CSS `tr:target` and `scroll-margin-top` so clicking a date pill scrolls smoothly below the sticky header and highlights the selected day's row.
-* Escapes dynamic values with `html.escape()` and enables `loading="lazy"` on images so long monthly pages stay fast to scroll.
+## Roadmap
 
-### 4. `rebuild_root_index()`
-* Scans `data/*/*/index.html` using `Path.glob`, sorts newest-first, converts numeric months (`12`) into readable labels (`December 2026`) via Python's `calendar.month_name`, and writes the top-level `index.html` navigation page.
+* [x] Automated NOAA 6–10 & 8–14 day weather map archiving + interactive monthly backfill
+* [x] Hybrid EIA weekly storage dashboard (API v2 6-year seasonal bands + instant `wngsr.json` release updates)
+* [x] Multi-timezone (ET / IST) EIA release calendar with holiday overrides & consensus tracking
+* [x] Daily Henry Hub spot prices & EIA STEO supply/demand/LNG/basin fundamentals dashboard
+* [ ] Automated NG trend analysis agent to synthesize weather outlooks, storage surprises, and supply/demand balance into `ng_remarks`
