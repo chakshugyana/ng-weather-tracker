@@ -2,15 +2,19 @@ name: US NG Market Hub Sync & Deploy
 
 on:
   schedule:
-    # Fast EIA release-window triggers (hits ir.eia.gov/ngs/wngsr.json directly)
-    - cron: "31 10 * * 4"       # Standard Thu 10:30 AM ET release
+    # Fast EIA release-window triggers (off-peak primary + backup retry)
+    - cron: "33 10 * * 4"       # Standard Thu 10:33 AM ET (9:03 PM IST winter)
       timezone: "America/New_York"
-    - cron: "31 10 * * 3,5"     # Holiday-shifted Wed/Fri 10:30 AM ET releases
+    - cron: "47 10 * * 4"       # Backup Thu 10:47 AM ET if primary is delayed/dropped
       timezone: "America/New_York"
-    - cron: "2 12 * * 1,3,5"    # Holiday-shifted Mon/Wed/Fri 12:00 PM ET releases
+    - cron: "33 10 * * 3,5"     # Holiday-shifted Wed/Fri 10:33 AM ET
+      timezone: "America/New_York"
+    - cron: "7 12 * * 1,3,5"    # Holiday noon release (12:07 PM ET avoids :00-:05 peak)
+      timezone: "America/New_York"
+    - cron: "23 12 * * 1,3,5"   # Backup holiday noon retry (12:23 PM ET)
       timezone: "America/New_York"
 
-    # Daily full sync: NOAA 6-10 & 8-14 day outlooks + EIA API v2 history + schedule
+    # Daily full sync: NOAA 6-10 & 8-14 day outlooks + EIA API v2 history, prices, STEO & schedule
     - cron: "17 16 * * *"       # 4:17 PM ET primary sync
       timezone: "America/New_York"
     - cron: "17 17 * * *"       # 5:17 PM ET retry if NOAA posts late
@@ -59,10 +63,10 @@ jobs:
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             echo "run_mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.event.schedule }}" == "31 10 * * 4" || "${{ github.event.schedule }}" == "31 10 * * 3,5" || "${{ github.event.schedule }}" == "2 12 * * 1,3,5" ]]; then
-            echo "run_mode=fast-eia" >> "$GITHUB_OUTPUT"
-          else
+          elif [[ "${{ github.event.schedule }}" == "17 16 * * *" || "${{ github.event.schedule }}" == "17 17 * * *" ]]; then
             echo "run_mode=full" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_mode=fast-eia" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set up Python
@@ -83,7 +87,7 @@ jobs:
           python fetch_eia_schedule.py
           python build_site.py
 
-      - name: Run Full Daily Sync (NOAA + EIA History + Schedule)
+      - name: Run Full Daily Sync (NOAA + EIA History, Prices, STEO & Schedule)
         if: github.event_name != 'push' && steps.mode.outputs.run_mode == 'full'
         env:
           EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
@@ -91,11 +95,9 @@ jobs:
           python fetch_noaa_maps.py
           python fetch_eia_storage.py
           python fetch_eia_schedule.py
-          python build_site.py
           python fetch_eia_prices.py
           python fetch_eia_fundamentals.py
           python build_site.py
-          
 
       - name: Commit and push updates
         id: commit
@@ -103,7 +105,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ storage/ index.html
+          git add data/ storage/ market/ index.html
           if git diff --staged --quiet; then
             echo "No new updates to commit."
             echo "changed=false" >> "$GITHUB_OUTPUT"
