@@ -7,12 +7,7 @@ from pathlib import Path
 
 import requests
 
-from fetch_noaa_maps import (
-    DATA_DIR,
-    HEADERS,
-    rebuild_root_index,
-    render_month_html,
-)
+from fetch_noaa_maps import DATA_DIR, HEADERS
 
 ARCHIVE_BASE = "https://www.cpc.ncep.noaa.gov/products/archives/short_range"
 REQUEST_DELAY_SEC = 0.5  # Polite pause between daily requests to NOAA
@@ -176,17 +171,13 @@ def main():
             if idx < len(missing_dates):
                 time.sleep(REQUEST_DELAY_SEC)
     finally:
-        session.close()
-        # Persist progress even if interrupted partway with Ctrl+C
-        if added > 0:
-            meta_file.write_text(
-                json.dumps(records, indent=2, sort_keys=True), encoding="utf-8"
-            )
-            month_html = render_month_html(year_str, month_str, records)
-            (month_dir / "index.html").write_text(month_html, encoding="utf-8")
-            rebuild_root_index()
+     session.close()
+     if added > 0:
+         meta_file.write_text(
+             json.dumps(records, indent=2, sort_keys=True), encoding="utf-8"
+         )
 
-    print(f"\nDone! Added {added} day(s) to {month_dir / 'index.html'}.")
+    print(f"\nDone! Archived {added} day(s) into {month_dir}. Run 'python build_site.py' to update HTML.")
     if unavailable:
         print(f"Skipped/unavailable ({len(unavailable)}): {', '.join(unavailable)}")
 

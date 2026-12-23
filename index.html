@@ -5,56 +5,296 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>US Natural Gas Market Intelligence Hub</title>
   <style>
+    :root {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --border: #d0d7de;
+      --accent: #1f4e78;
+      --text: #1f2328;
+      --muted: #57606a;
+      --pos: #1a7f37;
+      --neg: #cf222e;
+    }
+    * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 680px;
-      margin: 40px auto;
-      padding: 0 20px;
-      color: #1f2328;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
     }
-    h1 { color: #1f4e78; border-bottom: 2px solid #1f4e78; padding-bottom: 8px; }
-    h2 { color: #1f4e78; font-size: 1.05rem; margin-top: 28px; margin-bottom: 10px; }
-    ul { list-style: none; padding: 0; margin: 0; }
-    li { margin: 10px 0; }
-    a {
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 28px 20px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    h1 {
+      margin: 0;
+      color: var(--accent);
+      font-size: 1.5rem;
+      border-bottom: 2px solid var(--accent);
+      padding-bottom: 10px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    h2 { margin: 0 0 4px; font-size: 1.12rem; color: var(--accent); }
+    .section-sub { margin: 0; font-size: 0.85rem; color: var(--muted); }
+    .cta-link {
+      padding: 8px 14px;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .cta-link:hover { background: #163a59; }
+    .notice-banner {
+      background: #fff8c5;
+      border: 1px solid #d4a72c;
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 0.86rem;
+      margin-bottom: 14px;
+      line-height: 1.45;
+    }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      font-variant-numeric: tabular-nums;
+    }
+    th {
+      background: var(--accent);
+      color: #fff;
+      padding: 10px 12px;
+      text-align: right;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    th.left, td.left { text-align: left; }
+    td {
+      padding: 10px 12px;
+      text-align: right;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    tr.upcoming-row td {
+      background: #eef5fc;
+      border-bottom: 2px solid #93c5fd;
+    }
+    .rel-date { font-weight: 600; }
+    .time-primary { font-weight: 600; }
+    .sub-note { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .actual-empty {
+      background: #ffffff;
+      border-left: 1px dashed #cbd5e1;
+      border-right: 1px dashed #cbd5e1;
+      min-width: 90px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .badge-next { background: #dbeafe; color: #1e40af; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .strong { font-weight: 700; }
+    .pos { color: var(--pos); }
+    .neg { color: var(--neg); }
+    .neutral { color: var(--muted); }
+    .lookahead-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .lookahead-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 14px;
+    }
+    .lookahead-title {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .mini-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      font-size: 0.84rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .month-grid {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+    }
+    .month-link {
       display: block;
       padding: 12px 16px;
       background: #f6f8fa;
-      border: 1px solid #d0d7de;
+      border: 1px solid var(--border);
       border-radius: 6px;
-      color: #1f4e78;
+      color: var(--accent);
       font-weight: 600;
       text-decoration: none;
     }
-    a:hover { background: #eef3f8; }
-    a.featured {
-      background: #eef3f8;
-      border-color: #1f4e78;
-    }
-    .desc {
-      display: block;
-      font-weight: 400;
-      font-size: 0.84rem;
-      color: #57606a;
-      margin-top: 4px;
-    }
+    .month-link:hover { background: #eef3f8; border-color: var(--accent); }
   </style>
 </head>
 <body>
-  <h1>US Natural Gas Market Intelligence</h1>
-  
-  <h2>EIA Supply &amp; Storage</h2>
-  <ul>
-    <li>
-      <a class="featured" href="storage/index.html">
-        EIA Weekly Natural Gas Storage Dashboard &rarr;
-        <span class="desc">Lower 48 working gas, 5-year seasonal band, weekly flows &amp; regional splits</span>
-      </a>
-    </li>
-  </ul>
-  <h2>NOAA US Temperature Outlooks (6&ndash;10 &amp; 8&ndash;14 Day)</h2>
-  <ul>
-      <li><a href="data/2026/12/index.html">December 2026</a></li>
-  </ul>
+  <div class="container">
+    <h1>US Natural Gas Market Intelligence</h1>
+    
+  <section class="card">
+    <div class="section-head">
+      <div>
+        <h2>EIA Natural Gas Storage Calendar &amp; Recent Releases</h2>
+        <p class="section-sub">Upcoming release (Actual populates post-release) + last 4 completed weeks (Lower 48 net flow, Bcf).</p>
+      </div>
+      <a class="cta-link" href="storage/index.html">Open Full Storage Dashboard &rarr;</a>
+    </div>
+    <div class="notice-banner"><strong>EIA Notice:</strong> EIA will publish the Weekly Natural Gas Storage Report (WNGSR) originally scheduled for Thursday, December 24, on Wednesday, December 23, due to the closure of federal offices on December 24. Please note the December 23 WNGSR will publish at noon instead of the customary 10:30 a.m.</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="left">Release Date</th>
+            <th class="left">Time (IST / ET)</th>
+            <th>Actual</th>
+            <th>Forecast</th>
+            <th>Previous</th>
+            <th>Working Gas</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr class="upcoming-row">
+        <td class="left">
+          <div class="rel-date">2026-12-23 <span class="badge badge-warn">Christmas Eve and Christmas Day</span></div>
+          <div class="sub-note">Week ending 2026-12-18</div>
+        </td>
+        <td class="left">
+          <div class="time-primary">10:30 PM IST</div>
+          <div class="sub-note">12:00 PM EST</div>
+        </td>
+        <td class="actual-empty" title="Populates automatically after EIA release"></td>
+        <td class="strong">-100 Bcf</td>
+        <td class="neg">-55 Bcf</td>
+        <td>—</td>
+      </tr>
+      <tr>
+        <td class="left">
+          <div class="rel-date">2026-12-17</div>
+          <div class="sub-note">Week ending 2026-12-11</div>
+        </td>
+        <td class="left">
+          <div class="time-primary">9:00 PM IST</div>
+          <div class="sub-note">10:30 AM EST</div>
+        </td>
+        <td class="strong neg">-55 Bcf</td>
+        <td>—</td>
+        <td class="neg">-23 Bcf</td>
+        <td>3,756 Bcf</td>
+      </tr>
+      <tr>
+        <td class="left">
+          <div class="rel-date">2026-12-10</div>
+          <div class="sub-note">Week ending 2026-12-04</div>
+        </td>
+        <td class="left">
+          <div class="time-primary">9:00 PM IST</div>
+          <div class="sub-note">10:30 AM EST</div>
+        </td>
+        <td class="strong neg">-23 Bcf</td>
+        <td>—</td>
+        <td class="neg">-24 Bcf</td>
+        <td>3,811 Bcf</td>
+      </tr>
+      <tr>
+        <td class="left">
+          <div class="rel-date">2026-12-03</div>
+          <div class="sub-note">Week ending 2026-11-27</div>
+        </td>
+        <td class="left">
+          <div class="time-primary">9:00 PM IST</div>
+          <div class="sub-note">10:30 AM EST</div>
+        </td>
+        <td class="strong neg">-24 Bcf</td>
+        <td>—</td>
+        <td class="neg">-24 Bcf</td>
+        <td>3,834 Bcf</td>
+      </tr>
+      <tr>
+        <td class="left">
+          <div class="rel-date">2026-11-25</div>
+          <div class="sub-note">Week ending 2026-11-20</div>
+        </td>
+        <td class="left">
+          <div class="time-primary">10:30 PM IST</div>
+          <div class="sub-note">12:00 PM EST</div>
+        </td>
+        <td class="strong neg">-24 Bcf</td>
+        <td>—</td>
+        <td class="pos">+20 Bcf</td>
+        <td>3,858 Bcf</td>
+      </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="lookahead-grid">
+      <div class="lookahead-box">
+        <div class="lookahead-title">Upcoming EIA Look-Ahead</div>
+        <ul class="mini-list">
+          <li><strong>2026-12-31</strong> &middot; 9:00 PM IST (10:30 AM EST) &mdash; WE 2026-12-25</li><li><strong>2027-01-07</strong> &middot; 9:00 PM IST (10:30 AM EST) &mdash; WE 2027-01-01</li><li><strong>2027-01-14</strong> &middot; 9:00 PM IST (10:30 AM EST) &mdash; WE 2027-01-08</li><li><strong>2027-01-21</strong> &middot; 9:00 PM IST (10:30 AM EST) &mdash; WE 2027-01-15</li>
+        </ul>
+      </div>
+      <div class="lookahead-box">
+        <div class="lookahead-title">EIA Holiday Schedule Exceptions</div>
+        <ul class="mini-list">
+          <li><strong>2026-12-23 (Wednesday)</strong> &middot; 10:30 PM IST (12:00 PM EST) &mdash; Christmas Eve and Christmas Day</li><li><strong>2027-11-10 (Wednesday)</strong> &middot; 10:30 PM IST (12:00 PM EST) &mdash; Veterans Day</li><li><strong>2027-11-24 (Wednesday)</strong> &middot; 10:30 PM IST (12:00 PM EST) &mdash; Thanksgiving Day</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+    <section class="card">
+      <h2>NOAA US Temperature Outlooks (6&ndash;10 &amp; 8&ndash;14 Day)</h2>
+      <p class="section-sub">Daily 3:00&ndash;4:00 PM EST (1:30 AM&ndash;2:30 AM IST next day) &middot; Latest archived: <strong>2026-12-22</strong></p>
+      <ul class="month-grid">
+          <li><a class="month-link" href="data/2026/12/index.html">December 2026 &rarr;</a></li>
+      </ul>
+    </section>
+  </div>
 </body>
 </html>

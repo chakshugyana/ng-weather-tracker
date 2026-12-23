@@ -1,8 +1,9 @@
 import calendar
+import argparse
 import html
 import json
 import os
-import sys
+
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -10,6 +11,24 @@ from zoneinfo import ZoneInfo
 import requests
 
 # --- Configuration ---
+WNGSR_URL = "https://ir.eia.gov/ngs/wngsr.json"
+
+# Fallback name mapping in case EIA adjusts a series_id prefix in wngsr.json
+WNGSR_NAME_MAP = {
+    "total lower 48 states": "total",
+    "lower 48 states": "total",
+    "east region": "east",
+    "midwest region": "midwest",
+    "mountain region": "mountain",
+    "pacific region": "pacific",
+    "south central region": "south_central",
+    "salt region": "salt",
+    "salt": "salt",
+    "nonsalt region": "nonsalt",
+    "nonsalt": "nonsalt",
+    "non-salt region": "nonsalt",
+}
+
 EIA_ENDPOINT = "https://api.eia.gov/v2/natural-gas/stor/wkly/data/"
 DATA_FILE = Path("data/eia/storage.json")
 OUTPUT_HTML = Path("storage/index.html")
@@ -123,6 +142,72 @@ def fetch_eia_series(api_key: str, start_date: str) -> dict[str, dict[str, int]]
 
     return by_period
 
+def _normalize_period(raw_date: str) -> str:
+    """Convert YYYYMMDD or YYYY-MM-DD strings into strict ISO YYYY-MM-DD."""
+    s = str(raw_date).strip()
+    if len(s) == 8 and s.isdigit():
+        s = f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+    date.fromisoformat(s)  # Validate date format
+    return s
+
+
+def _resolve_wngsr_region(series_obj: dict) -> str | None:
+    """Map a wngsr.json series entry to our internal region key."""
+    raw_id = (series_obj.get("series_id") or "").upper()
+    for token in raw_id.split("."):
+        if token in SERIES_MAP:
+            return SERIES_MAP[token]
+
+    raw_name = (series_obj.get("name") or "").strip().lower()
+    return WNGSR_NAME_MAP.get(raw_name)
+
+
+def fetch_wngsr_latest() -> dict[str, dict[str, int]]:
+    """Fetch the latest headline report (current + prior week) from ir.eia.gov/ngs/wngsr.json."""
+    resp = requests.get(WNGSR_URL, headers=HEADERS, timeout=20)
+    resp.raise_for_status()
+
+    # utf-8-sig strips any leading UTF-8 BOM before JSON parsing
+    payload = json.loads(resp.content.decode("utf-8-sig"))
+    by_period: dict[str, dict[str, int]] = {}
+
+    for series_obj in payload.get("series", []):
+        region_key = _resolve_wngsr_region(series_obj)
+        if not region_key:
+            continue
+
+        # Only read the first two observations (current week + prior week revision).
+        # Index 2 in wngsr.json is EIA's interpolated exact year-ago date (often a Thursday),
+        # which we skip so it never creates duplicate non-Friday rows in storage.json.
+        for pair in (series_obj.get("data") or [])[:2]:
+            if not isinstance(pair, list) or len(pair) < 2 or pair[1] in (None, ""):
+                continue
+            period = _normalize_period(pair[0])
+            by_period.setdefault(period, {})[region_key] = int(round(float(pair[1])))
+
+    return by_period
+
+
+def merge_weeks(
+    weeks: dict[str, dict], incoming: dict[str, dict[str, int]]
+) -> tuple[int, int]:
+    """Merge incoming period->region data into weeks while preserving ng_remarks."""
+    new_weeks = 0
+    revised_weeks = 0
+
+    for period, values in incoming.items():
+        existing = weeks.get(period)
+        if existing is None:
+            weeks[period] = {**values, "ng_remarks": ""}
+            new_weeks += 1
+        else:
+            merged = {**existing, **values}
+            merged.setdefault("ng_remarks", "")
+            if merged != existing:
+                weeks[period] = merged
+                revised_weeks += 1
+
+    return new_weeks, revised_weeks
 
 def load_existing_data() -> dict:
     """Load existing data/eia/storage.json safely."""
@@ -801,28 +886,52 @@ def render_storage_html(analytics: dict, fetched_utc: str) -> str:
 """
 
 
-def main(rebuild_only: bool = False):
+def main(rebuild_only: bool = False, fast_only: bool = False):
     store = load_existing_data()
     weeks = store.setdefault("weeks", {})
 
     if not rebuild_only:
-        api_key = load_api_key()
-        start_year = datetime.now(timezone.utc).year - HISTORY_YEARS
-        start_date = f"{start_year}-01-01"
-        print(f"Fetching EIA weekly storage series since {start_date}...")
-        fetched = fetch_eia_series(api_key, start_date)
+        if fast_only and not weeks:
+            raise SystemExit(
+                "No existing history in data/eia/storage.json. "
+                "Run without --fast once first to seed the 6-year history."
+            )
 
-        new_weeks = 0
-        for period, values in fetched.items():
-            if period not in weeks:
-                new_weeks += 1
-            existing_remarks = weeks.get(period, {}).get("ng_remarks", "")
-            weeks[period] = {**values, "ng_remarks": existing_remarks}
+        combined: dict[str, dict[str, int]] = {}
+        sources_used: list[str] = []
+
+        if not fast_only:
+            api_key = load_api_key()
+            start_year = datetime.now(timezone.utc).year - HISTORY_YEARS
+            start_date = f"{start_year}-01-01"
+            print(f"Fetching EIA API v2 history since {start_date}...")
+            combined = fetch_eia_series(api_key, start_date)
+            sources_used.append("EIA API v2")
+
+        print("Fetching latest headline release from ir.eia.gov/ngs/wngsr.json...")
+        try:
+            wngsr_latest = fetch_wngsr_latest()
+            for period, values in wngsr_latest.items():
+                combined.setdefault(period, {}).update(values)
+            sources_used.append("wngsr.json")
+        except (requests.RequestException, ValueError) as exc:
+            if fast_only:
+                raise
+            print(f"Warning: wngsr.json fetch failed ({exc}); using API v2 data only.")
+
+        new_weeks, revised_weeks = merge_weeks(weeks, combined)
+        if new_weeks == 0 and revised_weeks == 0 and OUTPUT_HTML.exists():
+            print("No new or revised EIA storage data. Skipping.")
+            return
 
         store["fetched_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        store["last_source"] = " + ".join(sources_used)
         DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
         DATA_FILE.write_text(json.dumps(store, indent=2, sort_keys=True), encoding="utf-8")
-        print(f"Saved {len(weeks)} weekly records ({new_weeks} new) to {DATA_FILE}.")
+        print(
+            f"Saved {len(weeks)} weekly records "
+            f"({new_weeks} new, {revised_weeks} revised via {store['last_source']}) to {DATA_FILE}."
+        )
 
     analytics = compute_analytics(weeks)
     OUTPUT_HTML.parent.mkdir(parents=True, exist_ok=True)
@@ -834,4 +943,17 @@ def main(rebuild_only: bool = False):
 
 
 if __name__ == "__main__":
-    main(rebuild_only="--rebuild" in sys.argv)
+    parser = argparse.ArgumentParser(description="Fetch EIA Natural Gas Storage data and build dashboard.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--fast",
+        action="store_true",
+        help="Query only ir.eia.gov/ngs/wngsr.json for instant release-time updates (no API key needed).",
+    )
+    mode.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="Regenerate storage/index.html from local data/eia/storage.json without network calls.",
+    )
+    args = parser.parse_args()
+    main(rebuild_only=args.rebuild, fast_only=args.fast)

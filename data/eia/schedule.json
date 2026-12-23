@@ -1,0 +1,95 @@
+{
+  "fetched_utc": "2026-12-23 11:56 UTC",
+  "forecasts": {
+    "2026-12-18": -100
+  },
+  "holiday_overrides": [
+    {
+      "holiday": "New Year\u00e2\u0080\u0099s Day",
+      "release_date": "2025-01-03",
+      "release_day": "Friday",
+      "time_et": "10:30",
+      "week_ending": "2024-12-27"
+    },
+    {
+      "holiday": "National Day of Mourning",
+      "release_date": "2025-01-08",
+      "release_day": "Wednesday",
+      "time_et": "12:00",
+      "week_ending": "2025-01-03"
+    },
+    {
+      "holiday": "Juneteenth National Independence Day",
+      "release_date": "2025-06-18",
+      "release_day": "Wednesday",
+      "time_et": "12:00",
+      "week_ending": "2025-06-13"
+    },
+    {
+      "holiday": "Veterans Day",
+      "release_date": "2025-11-14",
+      "release_day": "Friday",
+      "time_et": "10:30",
+      "week_ending": "2025-11-07"
+    },
+    {
+      "holiday": "Thanksgiving Day",
+      "release_date": "2025-11-26",
+      "release_day": "Wednesday",
+      "time_et": "12:00",
+      "week_ending": "2025-11-21"
+    },
+    {
+      "holiday": "Christmas Day",
+      "release_date": "2025-12-29",
+      "release_day": "Monday",
+      "time_et": "12:00",
+      "week_ending": "2025-12-19"
+    },
+    {
+      "holiday": "New Year\u00e2\u0080\u0099s Day",
+      "release_date": "2025-12-31",
+      "release_day": "Wednesday",
+      "time_et": "12:00",
+      "week_ending": "2025-12-26"
+    },
+    {
+      "holiday": "Veterans Day",
+      "release_date": "2026-11-13",
+      "release_day": "Friday",
+      "time_et": "10:30",
+      "week_ending": "2026-11-06"
+    },
+    {
+      "holiday": "Thanksgiving Day",
+      "release_date": "2026-11-25",
+      "release_day": "Wednesday",
+      "time_et": "12:00",
+      "week_ending": "2026-11-20"
+    },
+    {
+      "holiday": "Christmas Eve and Christmas Day",
+      "release_date": "2026-12-23",
+      "release_day": "Wednesday",
+      "time_et": "12:00",
+      "week_ending": "2026-12-18"
+    },
+    {
+      "holiday": "Veterans Day",
+      "release_date": "2027-11-10",
+      "release_day": "Wednesday",
+      "time_et": "12:00",
+      "week_ending": "2027-11-05"
+    },
+    {
+      "holiday": "Thanksgiving Day",
+      "release_date": "2027-11-24",
+      "release_day": "Wednesday",
+      "time_et": "12:00",
+      "week_ending": "2027-11-19"
+    }
+  ],
+  "next_release_date": "2026-12-23",
+  "notice": "EIA will publish the Weekly Natural Gas Storage Report (WNGSR) originally scheduled for Thursday, December 24, on Wednesday, December 23, due to the closure of federal offices on December 24. Please note the December 23 WNGSR will publish at noon instead of the customary 10:30 a.m.",
+  "notice_time_et": "12:00"
+}

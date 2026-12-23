@@ -1,24 +1,41 @@
-name: Daily NOAA Weather Outlook Fetch
+name: US NG Market Hub Sync & Deploy
 
 on:
   schedule:
-    # NOAA CPC publishes daily between 3:00–4:00 PM US Eastern Time.
-    # Runs at 4:17 PM ET, with a safe retry at 5:17 PM ET.
-    # Also captures EIA Weekly Storage (Thu 10:30 AM ET / holiday-shifted Wed–Fri releases).
-    - cron: "17 16 * * *"
+    # Fast EIA release-window triggers (hits ir.eia.gov/ngs/wngsr.json directly)
+    - cron: "31 10 * * 4"       # Standard Thu 10:30 AM ET release
       timezone: "America/New_York"
-    - cron: "17 17 * * *"
+    - cron: "31 10 * * 3,5"     # Holiday-shifted Wed/Fri 10:30 AM ET releases
       timezone: "America/New_York"
+    - cron: "2 12 * * 1,3,5"    # Holiday-shifted Mon/Wed/Fri 12:00 PM ET releases
+      timezone: "America/New_York"
+
+    # Daily full sync: NOAA 6-10 & 8-14 day outlooks + EIA API v2 history + schedule
+    - cron: "17 16 * * *"       # 4:17 PM ET primary sync
+      timezone: "America/New_York"
+    - cron: "17 17 * * *"       # 5:17 PM ET retry if NOAA posts late
+      timezone: "America/New_York"
+
   push:
     branches: ["main"]
     paths:
       - "index.html"
       - "data/**"
       - "storage/**"
-  workflow_dispatch: # Enables a manual "Run workflow" button in the GitHub Actions tab
+
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Sync mode to execute"
+        required: true
+        default: "full"
+        type: choice
+        options:
+          - full
+          - fast-eia
 
 permissions:
-  contents: write  # Commit and push newly archived maps and storage data
+  contents: write  # Commit and push updated data and generated HTML
   pages: write     # Create GitHub Pages deployments
   id-token: write  # OIDC token required by actions/deploy-pages
 
@@ -27,11 +44,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  fetch-and-archive:
+  sync-and-build:
     runs-on: ubuntu-latest
+    outputs:
+      should_deploy: ${{ steps.deploy_gate.outputs.should_deploy }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Determine sync mode
+        id: mode
+        if: github.event_name != 'push'
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "run_mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event.schedule }}" == "31 10 * * 4" || "${{ github.event.schedule }}" == "31 10 * * 3,5" || "${{ github.event.schedule }}" == "2 12 * * 1,3,5" ]]; then
+            echo "run_mode=fast-eia" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_mode=full" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Python
         if: github.event_name != 'push'
@@ -44,16 +75,25 @@ jobs:
         if: github.event_name != 'push'
         run: pip install -r requirements.txt
 
-      - name: Fetch NOAA CPC outlooks & EIA storage
-        if: github.event_name != 'push'
+      - name: Run Fast EIA Release Sync
+        if: github.event_name != 'push' && steps.mode.outputs.run_mode == 'fast-eia'
+        run: |
+          python fetch_eia_storage.py --fast
+          python fetch_eia_schedule.py
+          python build_site.py
+
+      - name: Run Full Daily Sync (NOAA + EIA History + Schedule)
+        if: github.event_name != 'push' && steps.mode.outputs.run_mode == 'full'
         env:
           EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
         run: |
           python fetch_noaa_maps.py
           python fetch_eia_storage.py
-          python fetch_noaa_maps.py --rebuild
+          python fetch_eia_schedule.py
+          python build_site.py
 
       - name: Commit and push updates
+        id: commit
         if: github.event_name != 'push'
         run: |
           git config user.name "github-actions[bot]"
@@ -61,12 +101,24 @@ jobs:
           git add data/ storage/ index.html
           if git diff --staged --quiet; then
             echo "No new updates to commit."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git commit -m "Update NOAA outlooks & EIA storage ($(date -u +'%Y-%m-%d'))"
+          git commit -m "Update NG hub (${{ steps.mode.outputs.run_mode }} - $(date -u +'%Y-%m-%d %H:%M UTC'))"
           git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Determine whether to deploy Pages
+        id: deploy_gate
+        run: |
+          if [[ "${{ github.event_name }}" == "push" || "${{ github.event_name }}" == "workflow_dispatch" || "${{ steps.commit.outputs.changed }}" == "true" ]]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Prepare static site files
+        if: steps.deploy_gate.outputs.should_deploy == 'true'
         run: |
           mkdir -p _site
           cp index.html _site/
@@ -74,15 +126,18 @@ jobs:
           if [ -d storage ]; then cp -r storage _site/; fi
 
       - name: Setup Pages
+        if: steps.deploy_gate.outputs.should_deploy == 'true'
         uses: actions/configure-pages@v6
 
       - name: Upload Pages artifact
+        if: steps.deploy_gate.outputs.should_deploy == 'true'
         uses: actions/upload-pages-artifact@v5
         with:
           path: "_site"
 
   deploy-pages:
-    needs: fetch-and-archive
+    needs: sync-and-build
+    if: needs.sync-and-build.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
