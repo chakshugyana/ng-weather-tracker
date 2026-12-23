@@ -1,5 +1,5 @@
 {
-  "fetched_utc": "2026-12-23 16:00 UTC",
+  "fetched_utc": "2026-12-23 17:41 UTC",
   "forecasts": {
     "2026-12-18": -100
   },
@@ -89,7 +89,7 @@
       "week_ending": "2027-11-19"
     }
   ],
-  "next_release_date": null,
+  "next_release_date": "2026-12-31",
   "notice": "",
   "notice_time_et": null
 }
