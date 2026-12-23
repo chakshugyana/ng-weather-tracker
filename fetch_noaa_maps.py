@@ -260,7 +260,7 @@ def render_month_html(year: str, month: str, records: dict) -> str:
 
 
 def rebuild_root_index():
-    """Generate top-level index.html listing every Year/Month archive."""
+    """Generate top-level index.html hub linking EIA Storage and NOAA Weather archives."""
     month_pages = []
     for html_file in sorted(DATA_DIR.glob("*/*/index.html"), reverse=True):
         year = html_file.parent.parent.name
@@ -272,23 +272,37 @@ def rebuild_root_index():
 
     items_html = "\n      ".join(month_pages) if month_pages else "<li>No reports yet.</li>"
 
+    storage_card = ""
+    if Path("storage/index.html").exists():
+        storage_card = """
+  <h2>EIA Supply &amp; Storage</h2>
+  <ul>
+    <li>
+      <a class="featured" href="storage/index.html">
+        EIA Weekly Natural Gas Storage Dashboard &rarr;
+        <span class="desc">Lower 48 working gas, 5-year seasonal band, weekly flows &amp; regional splits</span>
+      </a>
+    </li>
+  </ul>"""
+
     ROOT_INDEX.write_text(
         f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NG Weather Outlooks Archive</title>
+  <title>US Natural Gas Market Intelligence Hub</title>
   <style>
     body {{
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 640px;
+      max-width: 680px;
       margin: 40px auto;
       padding: 0 20px;
       color: #1f2328;
     }}
     h1 {{ color: #1f4e78; border-bottom: 2px solid #1f4e78; padding-bottom: 8px; }}
-    ul {{ list-style: none; padding: 0; }}
+    h2 {{ color: #1f4e78; font-size: 1.05rem; margin-top: 28px; margin-bottom: 10px; }}
+    ul {{ list-style: none; padding: 0; margin: 0; }}
     li {{ margin: 10px 0; }}
     a {{
       display: block;
@@ -301,10 +315,23 @@ def rebuild_root_index():
       text-decoration: none;
     }}
     a:hover {{ background: #eef3f8; }}
+    a.featured {{
+      background: #eef3f8;
+      border-color: #1f4e78;
+    }}
+    .desc {{
+      display: block;
+      font-weight: 400;
+      font-size: 0.84rem;
+      color: #57606a;
+      margin-top: 4px;
+    }}
   </style>
 </head>
 <body>
-  <h1>NOAA US Weather Outlooks (NG Analysis)</h1>
+  <h1>US Natural Gas Market Intelligence</h1>
+  {storage_card}
+  <h2>NOAA US Temperature Outlooks (6&ndash;10 &amp; 8&ndash;14 Day)</h2>
   <ul>
       {items_html}
   </ul>
