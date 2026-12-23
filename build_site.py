@@ -279,6 +279,14 @@ def build_storage_page():
     except ImportError:
         pass
 
+def build_market_page():
+    """Regenerate market/index.html from local EIA price & STEO JSON files."""
+    try:
+        import build_market
+
+        build_market.build_market_page()
+    except ImportError:
+        pass
 
 def _format_et_ist_times(release_iso: str, time_et: str) -> tuple[str, str]:
     """Convert an ET release date + 'HH:MM' into ('12:00 PM EST', '10:30 PM IST')."""
@@ -506,6 +514,58 @@ def _build_eia_calendar_section() -> str:
     </div>
   </section>"""
 
+def _build_market_snapshot_section() -> str:
+    """Build a compact Henry Hub Spot + STEO Supply/Demand snapshot card for index.html."""
+    prices = _load_json_safe(DATA_DIR / "eia" / "prices.json").get("days", {})
+    months = _load_json_safe(DATA_DIR / "eia" / "fundamentals.json").get("months", {})
+    if not prices and not months:
+        return ""
+
+    spot_dates = sorted(d for d, r in prices.items() if r.get("spot") is not None)
+    spot_val = f"${prices[spot_dates[-1]]['spot']:.2f}" if spot_dates else "—"
+    spot_dt = spot_dates[-1] if spot_dates else "—"
+
+    now_ym = datetime.now(TZ_ET).strftime("%Y-%m")
+    actual_m = [m for m in sorted(months.keys()) if m <= now_ym]
+    ref_ym = actual_m[-1] if actual_m else (max(months.keys()) if months else None)
+    ref = months.get(ref_ym, {}) if ref_ym else {}
+
+    prod = f"{ref['dry_prod']:.1f} Bcf/d" if "dry_prod" in ref else "—"
+    dem = (
+        f"{ref['consumption_total'] + ref['exports_total']:.1f} Bcf/d"
+        if ("consumption_total" in ref and "exports_total" in ref)
+        else "—"
+    )
+    lng = f"{ref['exports_lng']:.1f} Bcf/d" if "exports_lng" in ref else "—"
+
+    return f"""
+  <section class="card">
+    <div class="section-head">
+      <div>
+        <h2>Henry Hub Price &amp; US Supply/Demand Fundamentals</h2>
+        <p class="section-sub">EIA daily spot ({spot_dt}) &amp; STEO monthly balance ({ref_ym or '—'}).</p>
+      </div>
+      <a class="cta-link" href="market/index.html">Open Prices &amp; Fundamentals &rarr;</a>
+    </div>
+    <div class="lookahead-grid" style="margin-top:0; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
+      <div class="lookahead-box">
+        <div class="lookahead-title">Henry Hub Spot</div>
+        <div style="font-size:1.35rem; font-weight:700;">{spot_val} <span style="font-size:0.8rem; font-weight:400; color:var(--muted);">/MMBtu</span></div>
+      </div>
+      <div class="lookahead-box">
+        <div class="lookahead-title">Dry Production</div>
+        <div style="font-size:1.35rem; font-weight:700;">{prod}</div>
+      </div>
+      <div class="lookahead-box">
+        <div class="lookahead-title">Demand + Exports</div>
+        <div style="font-size:1.35rem; font-weight:700;">{dem}</div>
+      </div>
+      <div class="lookahead-box">
+        <div class="lookahead-title">LNG Exports</div>
+        <div style="font-size:1.35rem; font-weight:700;">{lng}</div>
+      </div>
+    </div>
+  </section>"""
 
 def build_root_index():
     """Generate top-level index.html hub linking EIA Calendar/Storage and NOAA monthly archives."""
@@ -541,7 +601,7 @@ def build_root_index():
             else ""
         )
     )
-
+    market_snapshot_html = _build_market_snapshot_section()
     eia_calendar_html = _build_eia_calendar_section()
 
     ROOT_INDEX.write_text(
@@ -724,6 +784,7 @@ def build_root_index():
 <body>
   <div class="container">
     <h1>US Natural Gas Market Intelligence</h1>
+    {market_snapshot_html}
     {eia_calendar_html}
     <section class="card">
       <h2>NOAA US Temperature Outlooks (6&ndash;10 &amp; 8&ndash;14 Day)</h2>
@@ -741,12 +802,14 @@ def build_root_index():
 
 
 def build_all():
-    """Rebuild all monthly NOAA pages, EIA storage page, and the root hub index."""
+    """Rebuild all monthly NOAA pages, EIA storage, market fundamentals, and the root hub."""
     noaa_count = build_noaa_pages()
     build_storage_page()
+    build_market_page()
     build_root_index()
-    print(f"Built {noaa_count} NOAA monthly page(s), storage dashboard, and {ROOT_INDEX}.")
-
+    print(
+        f"Built {noaa_count} NOAA monthly page(s), storage dashboard, market dashboard, and {ROOT_INDEX}."
+    )
 
 if __name__ == "__main__":
     build_all()

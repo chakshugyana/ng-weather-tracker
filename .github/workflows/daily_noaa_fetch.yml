@@ -22,6 +22,7 @@ on:
       - "index.html"
       - "data/**"
       - "storage/**"
+      - "market/**"
 
   workflow_dispatch:
     inputs:
@@ -91,6 +92,10 @@ jobs:
           python fetch_eia_storage.py
           python fetch_eia_schedule.py
           python build_site.py
+          python fetch_eia_prices.py
+          python fetch_eia_fundamentals.py
+          python build_site.py
+          
 
       - name: Commit and push updates
         id: commit
@@ -124,6 +129,7 @@ jobs:
           cp index.html _site/
           cp -r data _site/
           if [ -d storage ]; then cp -r storage _site/; fi
+          if [ -d market ]; then cp -r market _site/; fi.
 
       - name: Setup Pages
         if: steps.deploy_gate.outputs.should_deploy == 'true'
