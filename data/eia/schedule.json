@@ -1,5 +1,5 @@
 {
-  "fetched_utc": "2026-12-23 11:56 UTC",
+  "fetched_utc": "2026-12-23 16:00 UTC",
   "forecasts": {
     "2026-12-18": -100
   },
@@ -89,7 +89,7 @@
       "week_ending": "2027-11-19"
     }
   ],
-  "next_release_date": "2026-12-23",
-  "notice": "EIA will publish the Weekly Natural Gas Storage Report (WNGSR) originally scheduled for Thursday, December 24, on Wednesday, December 23, due to the closure of federal offices on December 24. Please note the December 23 WNGSR will publish at noon instead of the customary 10:30 a.m.",
-  "notice_time_et": "12:00"
+  "next_release_date": null,
+  "notice": "",
+  "notice_time_et": null
 }
