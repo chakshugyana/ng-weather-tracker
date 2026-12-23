@@ -129,7 +129,7 @@ jobs:
           cp index.html _site/
           cp -r data _site/
           if [ -d storage ]; then cp -r storage _site/; fi
-          if [ -d market ]; then cp -r market _site/; fi.
+          if [ -d market ]; then cp -r market _site/; fi
 
       - name: Setup Pages
         if: steps.deploy_gate.outputs.should_deploy == 'true'
