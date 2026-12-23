@@ -8,10 +8,21 @@ on:
       timezone: "America/New_York"
     - cron: "17 17 * * *"
       timezone: "America/New_York"
+  push:
+    branches: ["main"]
+    paths:
+      - "index.html"
+      - "data/**"
   workflow_dispatch: # Enables a manual "Run workflow" button in the GitHub Actions tab
 
 permissions:
-  contents: write # Allows the workflow to commit and push newly archived maps
+  contents: write  # Commit and push newly archived maps
+  pages: write     # Create GitHub Pages deployments
+  id-token: write  # OIDC token required by actions/deploy-pages
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
   fetch-and-archive:
@@ -21,18 +32,22 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Python
+        if: github.event_name != 'push'
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: "pip"
 
       - name: Install dependencies
+        if: github.event_name != 'push'
         run: pip install -r requirements.txt
 
       - name: Fetch NOAA CPC outlooks
+        if: github.event_name != 'push'
         run: python fetch_noaa_maps.py
 
       - name: Commit and push new outlooks
+        if: github.event_name != 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -43,3 +58,28 @@ jobs:
           fi
           git commit -m "Archive NOAA outlooks ($(date -u +'%Y-%m-%d'))"
           git push
+
+      - name: Prepare static site files
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          cp -r data _site/
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: "_site"
+
+  deploy-pages:
+    needs: fetch-and-archive
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
